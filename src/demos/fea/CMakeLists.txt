@@ -6,6 +6,14 @@ set(FEA_DEMOS
     demo_FEA_loads_statics
 )
 
+# ANCF shell panel used in the GPU linear-solver study: Pardiso version, and cuDSS version (needs both modules)
+if(CH_ENABLE_MODULE_PARDISO_MKL)
+    set(FEA_DEMOS ${FEA_DEMOS} demo_FEA_ShellPanel_Pardiso)
+    if(CH_ENABLE_MODULE_CUDSS)
+        set(FEA_DEMOS ${FEA_DEMOS} demo_FEA_ShellPanel_CuDSS)
+    endif()
+endif()
+
 # Add demos that require IRRLICHT run-time visualization
 if(CH_ENABLE_MODULE_IRRLICHT)
 
@@ -96,6 +104,10 @@ if(CH_ENABLE_MODULE_IRRLICHT)
   list(APPEND LIBS "Chrono_irrlicht")
 endif()
 
+if(CH_ENABLE_MODULE_CUDSS)
+  list(APPEND LIBS "Chrono_cudss")
+endif()
+
 if(CH_ENABLE_MODULE_VSG)
   list(APPEND LIBS "Chrono_vsg")
 endif()
@@ -136,4 +148,3 @@ foreach(PROGRAM ${FEA_DEMOS})
     
     install(TARGETS ${PROGRAM} CONFIGURATIONS Release DESTINATION ${CH_INSTALL_DEMO})
 endforeach(PROGRAM)
-
