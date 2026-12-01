@@ -59,7 +59,7 @@ Pardiso needs about 70 GB of host memory for the 600×600 panel. On a smaller ma
 git clone --single-branch -b chrono https://github.com/uwsbel/GPU-Linear-Systems chrono
 cmake -S chrono -B chrono-build -DCMAKE_BUILD_TYPE=Release \
       -DCH_ENABLE_MODULE_PARDISO_MKL=ON -DCH_ENABLE_MODULE_CUDSS=ON -DCH_ENABLE_MODULE_VEHICLE=ON
-cmake --build chrono-build -j
+cmake --build chrono-build
 ```
 
 Load the oneMKL environment first (`source /opt/intel/oneapi/setvars.sh`, or your install's equivalent). If cmake
@@ -85,7 +85,7 @@ This builds the three programs used by the scripts:
 git clone --single-branch -b main https://github.com/uwsbel/GPU-Linear-Systems
 cd GPU-Linear-Systems
 cmake -B build -DCMAKE_BUILD_TYPE=Release
-cmake --build build -j
+cmake --build build
 ```
 
 ## Quick try with the sample matrices
@@ -152,7 +152,7 @@ These settings are fixed in the code:
   perturbed pivots (`iparm[7] = 0`), `THREADS` threads.
 
 Offline, cuDSS is timed with CUDA events after the matrix is on the device, and Pardiso with the host clock.
-In the end-to-end runs, the linear-solve time includes the host-device transfers.
+In the end-to-end runs, the linear-solve time includes the matrix transfer to the device.
 
 ## Notes
 
