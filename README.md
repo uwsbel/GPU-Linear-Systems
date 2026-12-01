@@ -17,8 +17,9 @@ end, inside Chrono's time-integration loop.
 | `main`   | Offline drivers (`run_pardiso`, `run_cudss`), run scripts, sample matrices, this README |
 | `chrono` | Project Chrono 10.0.0 plus the changes used in the paper: the cuDSS solver module, the analysis-once option for backward Euler, the ANCF airless tire and replicated tire rigs, and the programs that export the matrices and run the end-to-end study |
 
-The changes on `chrono` relative to upstream Chrono 10.0.0 are visible by comparing the tags `chrono-10.0.0` and
-`v1.0-chrono`.
+The `chrono` branch is Project Chrono 10.0.0 (commit `9faf13dd8`, tagged `10.0.0` in projectchrono/chrono) plus six
+commits with the changes used in the paper; see
+https://github.com/uwsbel/GPU-Linear-Systems/compare/9faf13dd8...chrono.
 
 | Paper | How to reproduce |
 |-------|------------------|
