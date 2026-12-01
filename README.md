@@ -48,8 +48,8 @@ Memory grows with the problem size. Peak GPU memory reported by cuDSS:
 |------|---------------|---------------|---------------|---------------|---------|----------|
 | GPU memory | 1.0 GB | 4.4 GB | 19.5 GB | 46.4 GB | 3.1 GB | 6.2 GB |
 
-Pardiso needs about 70 GB of host memory for the 600×600 panel. On a smaller machine, run fewer sizes (see `SIZES`
-below).
+Pardiso needs about 70 GB of host memory for the 600×600 panel. On a smaller machine, run fewer sizes (see
+`PANELS`, `RIGS` and `GRIDS` below).
 
 ## Build
 
@@ -100,24 +100,32 @@ error. `--threads` sets the number of Pardiso threads (default: the oneMKL defau
 
 ## Reproduce the paper
 
-The scripts are plain loops. They take their settings from environment variables:
+The scripts are plain loops, run from the repository root. They take their settings from environment variables:
 
-<!-- TODO(M3): final variable names and defaults -->
 | Variable | Meaning | Default |
 |----------|---------|---------|
-| `CHRONO_BUILD` | Chrono build directory | (required) |
-| `DRIVERS_BUILD` | driver build directory | `./build` |
-| `OUT` | where matrices and logs are written | `./out` |
-| `SIZES` | panel grids and rig counts to run | the paper's sizes |
-| `REPS` | repetitions per case | 5 offline, 3 end to end |
-| `PARDISO_THREADS` | Pardiso threads | the paper's value |
+| `CHRONO_BUILD` | Chrono build directory (for `export.sh` and `endtoend.sh`) | (required) |
+| `DRIVERS_BUILD` | driver build directory | `build` |
+| `OUT` | where matrices and logs are written | `out` |
+| `PANELS` | panel grids to export | `10 20 30 40 50 70 100 140 200 400 600` |
+| `RIGS` | rig counts to export | `1 2 4 8 10 25 50 100` |
+| `GRIDS` | panel grids for the end-to-end study | `10 20 30 40 50 70 100 140 200 300 400 500 600` |
+| `REPS` | repetitions per case | 5 in `offline.sh`, 3 in `endtoend.sh` |
+| `THREADS` | Pardiso threads, and Chrono assembly threads in `endtoend.sh` | 16 |
 
-1. `scripts/export.sh` writes the Newton-system matrices: panels 10×10 to 600×600 (first Newton iteration of the
-   fourth step) and 1 to 100 rigs (first Newton iteration at t = 0.1 s). The full set takes about 12 GB of disk.
-2. `scripts/offline.sh` solves every matrix with Pardiso and cuDSS, `REPS` times each.
+1. `scripts/export.sh` writes the Newton systems to `$OUT/matrices`: the panels at the first Newton iteration of
+   the fourth step and the rigs at the first Newton iteration at t = 0.1 s.
+2. `scripts/offline.sh` solves every exported system with Pardiso and cuDSS, `REPS` times each, and writes the
+   logs to `$OUT/offline`. It sets `CUDA_MODULE_LOADING=EAGER`, so that the cuDSS GPU kernels are loaded when the
+   program starts rather than inside the timed phases, as in the paper.
 3. `scripts/endtoend.sh` runs the panel simulation (ten backward Euler steps) with each solver, with the analysis
-   at every Newton iteration and with the analysis once, for the 13 grids from 10×10 to 600×600.
-4. `scripts/summarize.py` reads the logs and prints the medians and speedups in Tables 1 and 2.
+   at every Newton iteration and with the analysis once, and writes the logs to `$OUT/endtoend`. The paper used 10
+   repetitions for the grids up to 70×70 and 3 for the larger ones.
+4. `scripts/summarize.py` reads the logs and prints the medians and speedups of Tables 1 and 2.
+
+The exported matrices are large: the 600×600 panel alone takes about 30 GB of disk. To limit the space, export and
+solve a few sizes at a time, for example `PANELS="400 600" RIGS="" scripts/export.sh`, then `scripts/offline.sh`,
+then delete `$OUT/matrices` before the next sizes. The logs stay in `$OUT/offline`.
 
 On the reference machine, the largest end-to-end run (600×600 panel, Pardiso, analysis at every call) takes about
 35 minutes.
