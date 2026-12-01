@@ -5,10 +5,12 @@
 
 : "${CHRONO_BUILD:?set CHRONO_BUILD to the Chrono build directory}"
 OUT=${OUT:-out}
-GRIDS=${GRIDS:-"10 20 30 40 50 70 100 140 200 300 400 500 600"}
+GRIDS=${GRIDS-"10 20 30 40 50 70 100 140 200 300 400 500 600"}
 REPS=${REPS:-3}
 THREADS=${THREADS:-16}
 BIN=$CHRONO_BUILD/bin
+
+echo "grids: ${GRIDS:-none}; repetitions: $REPS; threads: $THREADS"
 
 mkdir -p "$OUT/endtoend"
 for g in $GRIDS; do

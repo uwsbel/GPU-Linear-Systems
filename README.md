@@ -65,6 +65,12 @@ cmake --build chrono-build -j
 Load the oneMKL environment first (`source /opt/intel/oneapi/setvars.sh`, or your install's equivalent). If cmake
 does not find cuDSS, pass `-Dcudss_DIR=<cuDSS install>/lib/cmake/cudss`. Thrust is not needed.
 
+On a machine with several CUDA or oneMKL versions installed (these apply to the driver build below too):
+
+- Put the `bin` folder of the CUDA version that matches your cuDSS build (12.x or 13.x) first in `PATH`, and pass
+  `-DCUDAToolkit_ROOT=<that CUDA install>`; otherwise cmake may pick up an older `nvcc`.
+- Pass `-DMKL_DIR=$MKLROOT/lib/cmake/mkl`, so that cmake uses the oneMKL loaded by `setvars.sh`.
+
 This builds the three programs used by the scripts:
 
 | Program | Purpose |
@@ -113,11 +119,15 @@ The scripts are plain loops, run from the repository root. They take their setti
 | `REPS` | repetitions per case | 5 in `offline.sh`, 3 in `endtoend.sh` |
 | `THREADS` | Pardiso threads, and Chrono assembly threads in `endtoend.sh` | 16 |
 
+An empty `PANELS`, `RIGS` or `GRIDS` (for example `RIGS=""`) skips that set. Each script prints the sizes it will
+run before it starts.
+
 1. `scripts/export.sh` writes the Newton systems to `$OUT/matrices`: the panels at the first Newton iteration of
    the fourth step and the rigs at the first Newton iteration at t = 0.1 s.
 2. `scripts/offline.sh` solves every exported system with Pardiso and cuDSS, `REPS` times each, and writes the
    logs to `$OUT/offline`. It sets `CUDA_MODULE_LOADING=EAGER`, so that the cuDSS GPU kernels are loaded when the
-   program starts rather than inside the timed phases, as in the paper.
+   program starts rather than inside the timed phases, as in the paper. The first cuDSS run on a new machine also
+   compiles some GPU kernels and is slower; the median over `REPS` runs is not affected.
 3. `scripts/endtoend.sh` runs the panel simulation (ten backward Euler steps) with each solver, with the analysis
    at every Newton iteration and with the analysis once, and writes the logs to `$OUT/endtoend`. The paper used 10
    repetitions for the grids up to 70×70 and 3 for the larger ones.
@@ -137,7 +147,7 @@ These settings are fixed in the code:
 - **cuDSS:** general (unsymmetric) matrix, no matching, pivot perturbation threshold 1e-8, no iterative
   refinement, hybrid memory and hybrid execution modes off.
 - **Pardiso:** unsymmetric matrix with matching and scaling (the oneMKL default), iterative refinement only on
-  perturbed pivots (`iparm[7] = 0`), `PARDISO_THREADS` threads.
+  perturbed pivots (`iparm[7] = 0`), `THREADS` threads.
 
 Offline, cuDSS is timed with CUDA events after the matrix is on the device, and Pardiso with the host clock.
 In the end-to-end runs, the linear-solve time includes the host-device transfers.

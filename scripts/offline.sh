@@ -10,6 +10,9 @@ THREADS=${THREADS:-16}
 # Load the cuDSS GPU kernels when the program starts, not inside the timed phases (as in the paper)
 export CUDA_MODULE_LOADING=EAGER
 
+echo "cases: $(cd "$OUT/matrices" 2>/dev/null && ls -d */ | tr -d / | tr '\n' ' ')"
+echo "repetitions: $REPS; Pardiso threads: $THREADS"
+
 mkdir -p "$OUT/offline"
 for d in "$OUT"/matrices/*/; do
     case=$(basename "$d")
