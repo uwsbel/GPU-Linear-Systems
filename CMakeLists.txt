@@ -21,7 +21,6 @@ set(CMAKE_CUDA_ARCHITECTURES 86)
 # Find required packages
 find_package(cudss 0.8.0 REQUIRED)
 find_package(CUDAToolkit REQUIRED)
-find_package(Eigen3 REQUIRED)
 
 # Set MKL paths
 set(MKL_ROOT "/opt/intel/oneapi/mkl/latest" CACHE PATH "Path to MKL root directory")
@@ -44,9 +43,6 @@ set(PROJECT_INCLUDE_DIRS
     ${CMAKE_SOURCE_DIR}/solvers
 )
 
-# Copy data directory to build directory
-file(COPY ${CMAKE_SOURCE_DIR}/data DESTINATION ${CMAKE_BINARY_DIR})
-
 function(add_mkl_driver target_name source_file)
   add_executable(${target_name} ${source_file})
   target_include_directories(${target_name} PRIVATE ${PROJECT_INCLUDE_DIRS} ${MKL_INCLUDE_DIR})
@@ -65,9 +61,6 @@ function(add_cudss_driver target_name source_file)
 endfunction()
 
 # Add executables
-add_mkl_driver(run_eigen_pardiso drivers/run_eigen_pardiso.cpp)
-target_include_directories(run_eigen_pardiso PRIVATE ${EIGEN3_INCLUDE_DIR})
-
 add_mkl_driver(run_pardiso drivers/run_pardiso.cpp)
 add_cudss_driver(run_cudss drivers/run_cudss.cpp)
 
