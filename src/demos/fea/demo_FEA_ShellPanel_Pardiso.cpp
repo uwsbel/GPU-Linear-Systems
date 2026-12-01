@@ -472,8 +472,10 @@ int main(int argc, char* argv[]) {
 
     const auto wall_start = std::chrono::steady_clock::now();
     for (int step = 0; step < total_steps; step++) {
-        if (step == opt.export_step)
+        if (step == opt.export_step) {
             system.EnableSolverMatrixWrite(true, opt.export_dir);
+            system.EnableSolverMatrixWriteFirstIterOnly(true);  // first Newton iteration of the step only
+        }
         system.DoStepDynamics(opt.step_size);
         if (step == opt.export_step) {
             system.EnableSolverMatrixWrite(false);
