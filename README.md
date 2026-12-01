@@ -18,7 +18,7 @@ end, inside Chrono's time-integration loop.
 | `chrono` | Project Chrono 10.0.0 plus the changes used in the paper: the cuDSS solver module, the analysis-once option for backward Euler, the ANCF airless tire and replicated tire rigs, and the programs that export the matrices and run the end-to-end study |
 
 The changes on `chrono` relative to upstream Chrono 10.0.0 are visible by comparing the tags `chrono-10.0.0` and
-`jcnd-2026-chrono`.
+`v1.0-chrono`.
 
 | Paper | How to reproduce |
 |-------|------------------|
