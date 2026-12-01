@@ -97,6 +97,8 @@ cmake --build build -j
 gunzip -k data/sample/*/*.gz
 build/run_pardiso data/sample/panel_10x10/solve_4_0 --threads 16
 build/run_cudss   data/sample/panel_10x10/solve_4_0
+build/run_pardiso data/sample/rigs_1/solve_201_0 --threads 16
+build/run_cudss   data/sample/rigs_1/solve_201_0
 ```
 
 A system is given by the path prefix of its files: `<prefix>_Z.dat` (matrix), `<prefix>_rhs.dat` (right-hand
