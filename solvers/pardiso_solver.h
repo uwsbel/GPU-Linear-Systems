@@ -4,9 +4,8 @@
  * Author(s): Ganesh Arivoli, Huzaifa Unjhawala
  * Email(s): arivoli@wisc.edu, unjhawala@wisc.edu
  *
- * This header contains the shared PARDISO solve path, including MKL
- * parameter initialization, phase timing, solver statistics, and
- * output/error reporting for the multi-rig benchmark cases.
+ * This header contains the PARDISO solve path: MKL parameter initialization,
+ * phase timing, solver statistics, and error reporting.
  */
 #pragma once
 
@@ -23,9 +22,7 @@
 
 struct PardisoRunOptions
 {
-    int num_threads;
-    int num_rigs;
-    std::string timing_log_file;
+    int num_threads;  // 0: oneMKL default
 };
 
 template <typename T>
@@ -64,7 +61,11 @@ void initializePardisoParams(MKL_INT mtype, MKL_INT (&iparm)[64])
 template <typename T>
 int runPardiso(const ProblemFiles &files, const PardisoRunOptions &options)
 {
-    mkl_set_num_threads(options.num_threads);
+    if (options.num_threads > 0)
+    {
+        mkl_set_num_threads(options.num_threads);
+    }
+    std::cout << "PARDISO threads: " << mkl_get_max_threads() << std::endl;
     mkl_free_buffers();
     mkl_thread_free_buffers();
 
@@ -191,19 +192,6 @@ int runPardiso(const ProblemFiles &files, const PardisoRunOptions &options)
     std::cout << "Last element: " << x.back() << std::endl;
     std::cout << "Relative Error: " << relative_error << std::endl;
     std::cout << "Backward Error: " << backward_error << std::endl;
-    writeVectorToFile<T>(x, files.output);
-
-    if (!options.timing_log_file.empty())
-    {
-        appendRunTimingLog(options.timing_log_file,
-                           options.num_rigs,
-                           sizeof(T) == 4 ? Precision::Float32 : Precision::Float64,
-                           analysis_time_ms,
-                           factorization_time_ms,
-                           solve_time_ms,
-                           relative_error,
-                           backward_error);
-    }
 
     release_solver();
     return 0;

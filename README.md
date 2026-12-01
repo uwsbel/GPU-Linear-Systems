@@ -36,7 +36,7 @@ The changes on `chrono` relative to upstream Chrono 10.0.0 are visible by compar
 | oneMKL | a oneAPI release that provides `MKLConfig.cmake` | 2026.2 |
 | CPU | x86-64 (Intel or AMD) | AMD Threadripper PRO 7975WX, 32 cores |
 | Compiler | GCC 11 or Clang 14 (C++17) | GCC 13.3 |
-| CMake | 3.24 | |
+| CMake | 3.18 | |
 | Eigen (Chrono only) | 3.3 | 3.4.0 |
 
 The minimums come from the cuDSS, oneMKL and Chrono documentation; only the right-hand column was tested.
@@ -82,22 +82,21 @@ cmake -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build -j
 ```
 
-The CUDA architecture defaults to the GPU in the machine (`native`); set `-DCMAKE_CUDA_ARCHITECTURES=...` to
-override it.
-
 ## Quick try with the sample matrices
 
 `data/sample/` holds the two smallest systems of the paper, the 10×10 panel (n = 1,507) and one tire rig
 (n = 24,687), exported with the `chrono` branch.
 
-<!-- TODO(M2): final driver arguments -->
 ```bash
 gunzip -k data/sample/*/*.gz
-build/run_pardiso data/sample/panel_10x10
-build/run_cudss   data/sample/panel_10x10
+build/run_pardiso data/sample/panel_10x10/solve_4_0 --threads 16
+build/run_cudss   data/sample/panel_10x10/solve_4_0
 ```
 
-Each driver prints the time of the analysis, factorization and solve phases and the relative backward error.
+A system is given by the path prefix of its files: `<prefix>_Z.dat` (matrix), `<prefix>_rhs.dat` (right-hand
+side), and `<prefix>_Dv.dat` and `<prefix>_Dl.dat` (Chrono's solution). Each driver prints the time of the
+analysis, factorization and solve phases, the relative error against Chrono's solution, and the relative backward
+error. `--threads` sets the number of Pardiso threads (default: the oneMKL default).
 
 ## Reproduce the paper
 

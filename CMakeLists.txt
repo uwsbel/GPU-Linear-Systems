@@ -1,72 +1,30 @@
-# Set the minimum required CMake version and project details
 cmake_minimum_required(VERSION 3.18)
-project(GPU_Linear_Systems LANGUAGES CXX CUDA)
+project(GPU_Linear_Systems LANGUAGES CXX)
 
-# Set default build type to Release if not specified
 if(NOT CMAKE_BUILD_TYPE)
   set(CMAKE_BUILD_TYPE Release CACHE STRING "Choose the type of build." FORCE)
 endif()
-message(STATUS "Build type: ${CMAKE_BUILD_TYPE}")
 
-# Set C++ and CUDA standards
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
-set(CMAKE_CUDA_STANDARD 11)
-set(CMAKE_CUDA_STANDARD_REQUIRED ON)
-set(CMAKE_CUDA_EXTENSIONS OFF)
 
-# Set CUDA architectures for RTX 3070 Ti
-set(CMAKE_CUDA_ARCHITECTURES 86)
-
-# Find required packages
-find_package(cudss 0.8.0 REQUIRED)
+# NVIDIA CUDA runtime and cuDSS 1.0 or newer (set cudss_DIR if cuDSS is not found)
 find_package(CUDAToolkit REQUIRED)
+find_package(cudss 1.0 REQUIRED)
 
-# Set MKL paths
-set(MKL_ROOT "/opt/intel/oneapi/mkl/latest" CACHE PATH "Path to MKL root directory")
-set(MKL_INCLUDE_DIR "${MKL_ROOT}/include")
-set(MKL_LIB_DIR "${MKL_ROOT}/lib/intel64")
+# Intel oneMKL with 32-bit integers and Intel OpenMP threading (load the oneAPI environment first)
+set(MKL_INTERFACE lp64)
+set(MKL_THREADING intel_thread)
+find_package(MKL CONFIG REQUIRED)
 
-# Set IOMP5 library path
-set(IOMP5_LIB "/opt/intel/oneapi/compiler/2025.0/lib/libiomp5.so" CACHE FILEPATH "Path to Intel OpenMP Runtime Library (libiomp5.so)")
+add_executable(run_pardiso drivers/run_pardiso.cpp)
+target_include_directories(run_pardiso PRIVATE common solvers)
+target_link_libraries(run_pardiso PRIVATE MKL::MKL)
 
-# Define MKL libraries once
-set(MKL_LIBRARIES
-    ${MKL_LIB_DIR}/libmkl_intel_lp64.so
-    ${MKL_LIB_DIR}/libmkl_intel_thread.so
-    ${MKL_LIB_DIR}/libmkl_core.so
-    ${IOMP5_LIB}
-)
+add_executable(run_cudss drivers/run_cudss.cpp)
+target_include_directories(run_cudss PRIVATE common solvers)
+target_link_libraries(run_cudss PRIVATE cudss CUDA::cudart)
 
-set(PROJECT_INCLUDE_DIRS
-    ${CMAKE_SOURCE_DIR}/common
-    ${CMAKE_SOURCE_DIR}/solvers
-)
-
-function(add_mkl_driver target_name source_file)
-  add_executable(${target_name} ${source_file})
-  target_include_directories(${target_name} PRIVATE ${PROJECT_INCLUDE_DIRS} ${MKL_INCLUDE_DIR})
-  target_link_libraries(${target_name} PRIVATE ${MKL_LIBRARIES})
-endfunction()
-
-function(add_cudss_driver target_name source_file)
-  set_source_files_properties(${source_file} PROPERTIES LANGUAGE CUDA)
-  add_executable(${target_name} ${source_file})
-  target_include_directories(${target_name} PRIVATE ${PROJECT_INCLUDE_DIRS} ${CUDAToolkit_INCLUDE_DIRS})
-  target_link_libraries(${target_name} PRIVATE cudss)
-  target_compile_definitions(${target_name} PRIVATE
-      CUDA_VERSION_MAJOR=${CMAKE_CUDA_COMPILER_VERSION_MAJOR}
-      CUDA_VERSION_MINOR=${CMAKE_CUDA_COMPILER_VERSION_MINOR}
-  )
-endfunction()
-
-# Add executables
-add_mkl_driver(run_pardiso drivers/run_pardiso.cpp)
-add_cudss_driver(run_cudss drivers/run_cudss.cpp)
-
-
-# Print configuration summary
-message(STATUS "Configuration summary:")
-message(STATUS "  CUDA version: ${CMAKE_CUDA_COMPILER_VERSION}")
-message(STATUS "  CUDA architectures: ${CMAKE_CUDA_ARCHITECTURES}")
-message(STATUS "  Build type: ${CMAKE_BUILD_TYPE}")
+message(STATUS "Build type: ${CMAKE_BUILD_TYPE}")
+message(STATUS "CUDA toolkit: ${CUDAToolkit_VERSION}")
+message(STATUS "cuDSS: ${cudss_VERSION}")

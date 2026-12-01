@@ -54,9 +54,8 @@
  * Author(s): Ganesh Arivoli, Huzaifa Unjhawala
  * Email(s): arivoli@wisc.edu, unjhawala@wisc.edu
  *
- * This header contains the shared cuDSS solve path, including device
- * setup, solver configuration, phase execution, optional repeated-solve
- * timing, and output/error reporting for the multi-rig benchmark cases.
+ * This header contains the cuDSS solve path: device setup, solver configuration,
+ * phase timing with CUDA events, solver statistics, and error reporting.
  */
 #pragma once
 
@@ -92,20 +91,11 @@
         }                                                \
     } while (0)
 
-struct CudssRunOptions
-{
-    int num_rigs;
-    int iterations;
-    bool verbose_logging;
-    std::string timing_log_file;
-};
-
 template <typename T>
-int runCudss(const ProblemFiles &files, const CudssRunOptions &options)
+int runCudss(const ProblemFiles &files)
 {
     cudssStatus_t status = CUDSS_STATUS_SUCCESS;
     const cudssDataType_t cuda_data_type = std::is_same<T, double>::value ? CUDSS_R_64F : CUDSS_R_32F;
-    const Precision precision = std::is_same<T, double>::value ? Precision::Float64 : Precision::Float32;
 
     int *csr_offsets_d = nullptr;
     int *csr_columns_d = nullptr;
@@ -234,16 +224,14 @@ int runCudss(const ProblemFiles &files, const CudssRunOptions &options)
     CHECK_CUDA(cudaEventCreate(&start), "cudaEventCreate for start");
     CHECK_CUDA(cudaEventCreate(&stop), "cudaEventCreate for stop");
 
-    if (options.verbose_logging)
+    // cuDSS logging at level 5, as in the paper's runs
+    if (setenv("CUDSS_LOG_LEVEL", "5", 1) != 0)
     {
-        if (setenv("CUDSS_LOG_LEVEL", "5", 1) != 0)
-        {
-            std::cerr << "Warning: Failed to set CUDSS_LOG_LEVEL environment variable" << std::endl;
-        }
-        else
-        {
-            std::cout << "Verbose logging enabled (CUDSS_LOG_LEVEL=5)" << std::endl;
-        }
+        std::cerr << "Warning: Failed to set CUDSS_LOG_LEVEL environment variable" << std::endl;
+    }
+    else
+    {
+        std::cout << "Verbose logging enabled (CUDSS_LOG_LEVEL=5)" << std::endl;
     }
 
     CHECK_CUDSS(cudssCreate(&handle), "cudssCreate");
@@ -272,6 +260,12 @@ int runCudss(const ProblemFiles &files, const CudssRunOptions &options)
     int iter_refinement = 0;
     CHECK_CUDSS(cudssConfigSet(solver_config, CUDSS_CONFIG_IR_N_STEPS, &iter_refinement, sizeof(iter_refinement)),
                 "cudssConfigSet for CUDSS_CONFIG_IR_N_STEPS");
+
+    // No matching, as in the paper (the cuDSS 1.0 default is CUDSS_MATCHING_ALG_AUTO)
+    cudssMatchingAlg_t matching_alg = CUDSS_MATCHING_ALG_NONE;
+    CHECK_CUDSS(cudssConfigSet(solver_config, CUDSS_CONFIG_MATCHING_ALG, &matching_alg, sizeof(matching_alg)),
+                "cudssConfigSet for CUDSS_CONFIG_MATCHING_ALG");
+    std::cout << "Matching: CUDSS_MATCHING_ALG_NONE" << std::endl;
 
     cudssPivotType_t pivot_type = CUDSS_PIVOT_AUTO;
     CHECK_CUDSS(cudssConfigSet(solver_config, CUDSS_CONFIG_PIVOT_TYPE, &pivot_type, sizeof(pivot_type)),
@@ -431,85 +425,11 @@ int runCudss(const ProblemFiles &files, const CudssRunOptions &options)
         std::cout << "Relative error: " << relative_error << std::endl;
         std::cout << "Backward error: " << backward_error << std::endl;
 
-        writeVectorToFile<T>(x_values_h, files.output);
-        if (!options.timing_log_file.empty())
-        {
-            appendRunTimingLog(options.timing_log_file,
-                               options.num_rigs,
-                               precision,
-                               analysis_time_ms,
-                               factorization_time_ms,
-                               solve_time_ms,
-                               relative_error,
-                               backward_error);
-        }
-
         std::cout << "Example PASSED" << std::endl;
         return finalize(0);
     };
 
-    auto run_repeated_solves = [&]() -> int {
-        std::vector<double> analysis_times(options.iterations, analysis_time_ms);
-        std::vector<double> factorization_times(options.iterations, factorization_time_ms);
-        std::vector<double> solve_times(options.iterations, 0.0);
-        std::vector<T> relative_errors(options.iterations);
-        std::vector<T> backward_errors(options.iterations);
-
-        std::cout << "Running with " << precisionToString(precision) << " precision for " << options.iterations
-                  << " iterations" << std::endl;
-        std::cout << "Analysis time: " << analysis_time_ms << " ms (constant)" << std::endl;
-        std::cout << "Factorization time: " << factorization_time_ms << " ms (constant)" << std::endl;
-
-        for (int iter = 0; iter < options.iterations; ++iter)
-        {
-            std::cout << "\n--- Solve Iteration " << (iter + 1) << " ---" << std::endl;
-
-            float solve_time_ms = 0.0f;
-            int phase_result = execute_phase(CUDSS_PHASE_SOLVE, "cudssExecute for solve", solve_time_ms);
-            if (phase_result != 0)
-            {
-                return phase_result;
-            }
-            solve_times[iter] = solve_time_ms;
-
-            phase_result = copy_solution_to_host(x_values_h);
-            if (phase_result != 0)
-            {
-                return phase_result;
-            }
-
-            relative_errors[iter] = calculateRelativeErrorRaw<T>(x_values_h.data(), known_solution.data(), n);
-            backward_errors[iter] = calculateBackwardError<T>(matrix, x_values_h, b_values_h);
-
-            std::cout << "Solve time: " << solve_times[iter] << " ms" << std::endl;
-            std::cout << "Total time: " << (analysis_time_ms + factorization_time_ms + solve_times[iter]) << " ms"
-                      << std::endl;
-            std::cout << "Relative error: " << relative_errors[iter] << std::endl;
-            std::cout << "Backward error: " << backward_errors[iter] << std::endl;
-        }
-
-        writeVectorToFile<T>(x_values_h, files.output);
-        if (!options.timing_log_file.empty())
-        {
-            appendLoopTimingLog(options.timing_log_file,
-                                options.num_rigs,
-                                precision,
-                                analysis_times,
-                                factorization_times,
-                                solve_times,
-                                relative_errors,
-                                backward_errors);
-        }
-
-        return finalize(0);
-    };
-
-    if (options.iterations <= 1)
-    {
-        return run_single_solve();
-    }
-
-    return run_repeated_solves();
+    return run_single_solve();
 }
 
 #undef CHECK_CUDA
