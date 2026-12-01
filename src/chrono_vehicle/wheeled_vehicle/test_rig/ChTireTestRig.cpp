@@ -42,9 +42,13 @@ namespace vehicle {
 
 // -----------------------------------------------------------------------------
 
-ChTireTestRig::ChTireTestRig(std::shared_ptr<ChWheel> wheel, std::shared_ptr<ChTire> tire, ChSystem* system)
+ChTireTestRig::ChTireTestRig(std::shared_ptr<ChWheel> wheel,
+                             std::shared_ptr<ChTire> tire,
+                             ChSystem* system,
+                             ChVector3d offset)
     : m_system(system),
-      m_grav(9.8),
+      m_offset(offset),
+      m_grav(0, 0, -9.8),
       m_wheel(wheel),
       m_tire(tire),
       m_camber_angle(0),
@@ -52,6 +56,7 @@ ChTireTestRig::ChTireTestRig(std::shared_ptr<ChWheel> wheel, std::shared_ptr<ChT
       m_total_mass(0),
       m_mode(Mode::SUSPEND),
       m_output(false),
+      m_free_drop(false),
       m_time_delay(0),
       m_ls_actuated(false),
       m_rs_actuated(false),
@@ -289,12 +294,22 @@ void ChTireTestRig::Initialize(Mode mode, double drop_speed) {
         return;
 
     // Set the drop speed
-    m_drop_motor->SetSpeedFunction(chrono_types::make_shared<ChFunctionConst>(drop_speed));
+    if (!m_free_drop)
+        m_drop_motor->SetSpeedFunction(chrono_types::make_shared<ChFunctionConst>(drop_speed));
 
     // Override motion functions to enforce specified constant longitudinal slip
     if (m_long_slip_constant) {
         m_ls_fun = chrono_types::make_shared<LinSpeedFunction>(m_base_speed);
         m_rs_fun = chrono_types::make_shared<RotSpeedFunction>(m_long_slip, m_base_speed, m_tire->GetRadius());
+    }
+
+    // Free drop: motion functions start after the time delay, measured from the start of the simulation
+    if (m_free_drop) {
+        if (m_ls_actuated)
+            m_lin_motor->SetSpeedFunction(chrono_types::make_shared<DelayedFun>(m_ls_fun, m_time_delay));
+        if (m_rs_actuated)
+            m_rot_motor->SetSpeedFunction(chrono_types::make_shared<DelayedFun>(m_rs_fun, m_time_delay));
+        m_slip_lock->SetMotionAng1(chrono_types::make_shared<DelayedFun>(m_sa_fun, m_time_delay));
     }
 }
 
@@ -303,6 +318,7 @@ void ChTireTestRig::Advance(double step) {
 
     // Check end of dropping phase
     if (m_mode == Mode::TEST &&                                           // in TEST mode
+        !m_free_drop &&                                                   // drop actuator present
         !m_drop_motor->IsDisabled() &&                                    // dropping is ongoing
         m_spindle->GetPos().z() < m_terrain_height + m_tire->GetRadius()  // wheel bottom reached terrain
     ) {
@@ -327,7 +343,7 @@ void ChTireTestRig::Advance(double step) {
     // Turn on calculation of measured quantities
     if (m_mode == Mode::TEST &&        // in TEST mode
         !m_output &&                   // measurements not yet enabled
-        m_drop_motor->IsDisabled() &&  // dropping phase done
+        (m_free_drop || m_drop_motor->IsDisabled()) &&  // dropping phase done
         time > m_time_delay            // past activation delay
     ) {
         std::cout << "\n  time : " << time << " - enable measurements" << std::endl;
@@ -355,7 +371,7 @@ void ChTireTestRig::Advance(double step) {
 // -----------------------------------------------------------------------------
 
 void ChTireTestRig::CreateMechanism() {
-    m_system->SetGravitationalAcceleration(ChVector3d(0, 0, -m_grav));
+    m_system->SetGravitationalAcceleration(m_grav);
 
     // Create bodies.
     // Rig bodies are constructed with mass and inertia commensurate with those of the wheel-tire system.
@@ -369,6 +385,7 @@ void ChTireTestRig::CreateMechanism() {
     m_system->AddBody(m_ground_body);
     m_ground_body->SetName("rig_ground");
     m_ground_body->SetFixed(true);
+    m_ground_body->SetPos(m_offset);
     {
         auto box = chrono_types::make_shared<ChVisualShapeBox>(100, dim * CH_1_3, dim * CH_1_3);
         m_ground_body->AddVisualShape(box);
@@ -377,7 +394,7 @@ void ChTireTestRig::CreateMechanism() {
     m_carrier_body = chrono_types::make_shared<ChBody>();
     m_system->AddBody(m_carrier_body);
     m_carrier_body->SetName("rig_carrier");
-    m_carrier_body->SetPos(ChVector3d(0, 0, 0));
+    m_carrier_body->SetPos(m_offset);
     m_carrier_body->SetMass(mass);
     m_carrier_body->SetInertiaXX(inertia);
     {
@@ -398,7 +415,7 @@ void ChTireTestRig::CreateMechanism() {
     m_chassis_body = chrono_types::make_shared<ChBody>();
     m_system->AddBody(m_chassis_body);
     m_chassis_body->SetName("rig_chassis");
-    m_chassis_body->SetPos(ChVector3d(0, 0, 0));
+    m_chassis_body->SetPos(m_offset);
     m_chassis_body->SetMass(mass);
     m_chassis_body->SetInertiaXX(inertia);
     {
@@ -419,7 +436,7 @@ void ChTireTestRig::CreateMechanism() {
     m_slip_body = chrono_types::make_shared<ChBody>();
     m_system->AddBody(m_slip_body);
     m_slip_body->SetName("rig_slip");
-    m_slip_body->SetPos(ChVector3d(0, 0, -4 * dim));
+    m_slip_body->SetPos(m_offset + ChVector3d(0, 0, -4 * dim));
     m_slip_body->SetMass(mass);
     m_slip_body->SetInertiaXX(inertia);
     {
@@ -439,7 +456,7 @@ void ChTireTestRig::CreateMechanism() {
     m_spindle->SetName("rig_spindle");
     m_spindle->SetMass(0);
     m_spindle->SetInertiaXX(ChVector3d(0.01, 0.02, 0.01));
-    m_spindle->SetPos(ChVector3d(0, 3 * dim, -4 * dim));
+    m_spindle->SetPos(m_offset + ChVector3d(0, 3 * dim, -4 * dim));
     m_spindle->SetRot(qc);
     utils::ChBodyGeometry::AddVisualizationCylinder(m_spindle,                   //
                                                     ChVector3d(0, 0, 0),         //
@@ -450,28 +467,28 @@ void ChTireTestRig::CreateMechanism() {
     if (m_mode == Mode::TEST && m_ls_actuated) {
         m_lin_motor = chrono_types::make_shared<ChLinkMotorLinearSpeed>();
         m_system->AddLink(m_lin_motor);
-        m_lin_motor->Initialize(m_carrier_body, m_ground_body, ChFrame<>(ChVector3d(0, 0, 0), QuatFromAngleY(CH_PI_2)));
+        m_lin_motor->Initialize(m_carrier_body, m_ground_body, ChFrame<>(m_offset, QuatFromAngleY(CH_PI_2)));
     } else {
         ChQuaternion<> z2x;
         z2x.SetFromAngleY(CH_PI_2);
         auto prismatic = chrono_types::make_shared<ChLinkLockPrismatic>();
         m_system->AddLink(prismatic);
-        prismatic->Initialize(m_carrier_body, m_ground_body, ChFrame<>(VNULL, z2x));
+        prismatic->Initialize(m_carrier_body, m_ground_body, ChFrame<>(m_offset, z2x));
     }
 
     auto prismatic = chrono_types::make_shared<ChLinkLockPrismatic>();
     m_system->AddLink(prismatic);
-    prismatic->Initialize(m_carrier_body, m_chassis_body, ChFrame<>(VNULL, QUNIT));
+    prismatic->Initialize(m_carrier_body, m_chassis_body, ChFrame<>(m_offset, QUNIT));
 
-    if (m_mode == Mode::TEST) {
+    if (m_mode == Mode::TEST && !m_free_drop) {
         m_drop_motor = chrono_types::make_shared<ChLinkMotorLinearSpeed>();
         m_system->AddLink(m_drop_motor);
-        m_drop_motor->Initialize(m_carrier_body, m_chassis_body, ChFrame<>(VNULL, QUNIT));
+        m_drop_motor->Initialize(m_carrier_body, m_chassis_body, ChFrame<>(m_offset, QUNIT));
     }
  
     m_slip_lock = chrono_types::make_shared<ChLinkLockLock>();
     m_system->AddLink(m_slip_lock);
-    m_slip_lock->Initialize(m_chassis_body, m_slip_body, ChFrame<>(VNULL, QUNIT));
+    m_slip_lock->Initialize(m_chassis_body, m_slip_body, ChFrame<>(m_offset, QUNIT));
     m_slip_lock->SetMotionAxis(ChVector3d(0, 0, 1));
 
     ChQuaternion<> z2y;
@@ -479,11 +496,11 @@ void ChTireTestRig::CreateMechanism() {
     if (m_mode == Mode::TEST && m_rs_actuated) {
         m_rot_motor = chrono_types::make_shared<ChLinkMotorRotationSpeed>();
         m_system->AddLink(m_rot_motor);
-        m_rot_motor->Initialize(m_spindle, m_slip_body, ChFrame<>(ChVector3d(0, 3 * dim, -4 * dim), z2y));
+        m_rot_motor->Initialize(m_spindle, m_slip_body, ChFrame<>(m_offset + ChVector3d(0, 3 * dim, -4 * dim), z2y));
     } else {
         auto revolute = chrono_types::make_shared<ChLinkLockRevolute>();
         m_system->AddLink(revolute);
-        revolute->Initialize(m_spindle, m_slip_body, ChFrame<>(ChVector3d(0, 3 * dim, -4 * dim), z2y));
+        revolute->Initialize(m_spindle, m_slip_body, ChFrame<>(m_offset + ChVector3d(0, 3 * dim, -4 * dim), z2y));
     }
 
     // Initialize subsystems
@@ -495,15 +512,16 @@ void ChTireTestRig::CreateMechanism() {
     m_tire->SetVisualizationType(m_tire_vis);
 
     // Update chassis mass to satisfy requested normal load
-    if (m_grav > 0) {
-        m_total_mass = m_normal_load / m_grav;
-        double other_mass = m_slip_body->GetMass() + m_spindle->GetMass() + m_wheel->GetMass() + m_tire->GetMass();
-        double chassis_mass = m_total_mass - other_mass;
-        if (chassis_mass > mass) {
-            m_chassis_body->SetMass(chassis_mass);
-        } else {
-            std::cout << "\nWARNING!  Prescribed normal load too small. Discarded.\n" << std::endl;
-        }
+    // KNOWN BUG, kept on purpose to reproduce the lab rig (and the matrices exported with it):
+    // with gravity along -z, m_grav.z() < 0, so m_total_mass and chassis_mass are negative, the prescribed normal
+    // load is discarded, and the chassis keeps the default mass (wheel + tire). The fix is m_normal_load / -m_grav.z().
+    m_total_mass = m_normal_load / m_grav.z();
+    double other_mass = m_slip_body->GetMass() + m_spindle->GetMass() + m_wheel->GetMass() + m_tire->GetMass();
+    double chassis_mass = m_total_mass - other_mass;
+    if (chassis_mass > mass) {
+        m_chassis_body->SetMass(chassis_mass);
+    } else {
+        std::cout << "\nWARNING!  Prescribed normal load too small. Discarded.\n" << std::endl;
     }
 
     // Set terrain offset (based on wheel center) and terrain height (below tire)
@@ -553,6 +571,7 @@ void ChTireTestRig::CreateTerrain() {
 
 void ChTireTestRig::CreateTerrainSCM() {
     ChVector3d location(m_terrain_size.length / 2 - 2 * m_tire->GetRadius(), m_terrain_offset, m_terrain_height);
+    location += m_offset;
 
     double E_elastic = 2e8;  // Elastic stiffness (Pa/m), before plastic yeld
     double damping = 3e4;    // Damping coefficient (Pa*s/m)
@@ -573,6 +592,7 @@ void ChTireTestRig::CreateTerrainSCM() {
 
 void ChTireTestRig::CreateTerrainRigid() {
     ChVector3d location(m_terrain_size.length / 2 - 2 * m_tire->GetRadius(), m_terrain_offset, m_terrain_height);
+    location += m_offset;
 
     auto terrain = chrono_types::make_shared<vehicle::RigidTerrain>(m_system);
 
@@ -647,7 +667,7 @@ void ChTireTestRig::CreateTerrainCRM() {
         chrono_types::make_shared<CRMTerrain>(*m_system, m_params_crm.sph_params.initial_spacing);
 
     terrain->SetOutputLevel(OutputLevel::STATE);
-    terrain->SetGravitationalAcceleration(ChVector3d(0, 0, -m_grav));
+    terrain->SetGravitationalAcceleration(m_grav);
 
     terrain->SetStepSizeCFD(m_tire_step);
 

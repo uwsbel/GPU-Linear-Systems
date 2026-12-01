@@ -472,6 +472,8 @@ set(CV_WV_TEST_RIG_FILES
     wheeled_vehicle/test_rig/ChSuspensionTestRigInteractiveDriver.cpp    
     wheeled_vehicle/test_rig/ChTireTestRig.h
     wheeled_vehicle/test_rig/ChTireTestRig.cpp
+    wheeled_vehicle/test_rig/ChManyTireTestRigs.h
+    wheeled_vehicle/test_rig/ChManyTireTestRigs.cpp
 )
 source_group("wheeled_vehicle\\test_rig" FILES ${CV_WV_TEST_RIG_FILES})
 
@@ -517,6 +519,8 @@ set(CV_WV_TIRE_FILES
     wheeled_vehicle/tire/FEATire.cpp
     wheeled_vehicle/tire/ANCFToroidalTire.h
     wheeled_vehicle/tire/ANCFToroidalTire.cpp
+    wheeled_vehicle/tire/ANCFAirlessTire3443B.h
+    wheeled_vehicle/tire/ANCFAirlessTire3443B.cpp
     wheeled_vehicle/tire/ReissnerToroidalTire.h
     wheeled_vehicle/tire/ReissnerToroidalTire.cpp
     wheeled_vehicle/tire/Pac02Tire.h

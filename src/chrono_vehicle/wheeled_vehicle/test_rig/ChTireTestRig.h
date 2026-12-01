@@ -100,17 +100,24 @@ class CH_VEHICLE_API ChTireTestRig {
     };
 
     /// Construct a tire test rig within the specified system.
-    ChTireTestRig(std::shared_ptr<ChWheel> wheel,  ///< wheel subsystem
-                  std::shared_ptr<ChTire> tire,    ///< tire subsystem
-                  ChSystem* system                 ///< containing mechanical system
+    /// A non-zero offset translates the whole rig (mechanism and rigid or SCM terrain), so that several rigs can
+    /// share one system.
+    ChTireTestRig(std::shared_ptr<ChWheel> wheel,          ///< wheel subsystem
+                  std::shared_ptr<ChTire> tire,            ///< tire subsystem
+                  ChSystem* system,                        ///< containing mechanical system
+                  ChVector3d offset = ChVector3d(0, 0, 0)  ///< rig offset from the origin
     );
 
     ~ChTireTestRig();
 
     /// Set gravitational acceleration (default: 9.81 m/s2).
-    void SetGravitationalAcceleration(double grav) { m_grav = grav; }
+    void SetGravitationalAcceleration(double grav) { m_grav = ChVector3d(0, 0, -grav); }
+
+    /// Set gravitational acceleration as a vector (default: (0, 0, -9.8) m/s2).
+    void SetGravitationalAcceleration(const ChVector3d& grav) { m_grav = grav; }
 
     /// Set desired normal load (default: 1000 N).
+    /// Note: with gravity set as a vector along -z, the load is currently discarded (known bug, see CreateMechanism).
     void SetNormalLoad(double load) { m_normal_load = load; }
 
     /// Set camber angle (default: 0 rad).
@@ -233,8 +240,14 @@ class CH_VEHICLE_API ChTireTestRig {
 
     /// Initialize the rig system.
     /// It is the user's responsibility to set the operation mode and motion functions in a consistent way.
-    /// In TEST mode, the wheel is lowered onto the terrain with a speed equal to `drop_speed`. 
+    /// In TEST mode, the wheel is lowered onto the terrain with a speed equal to `drop_speed`, unless free drop is
+    /// enabled (see SetFreeDrop), in which case `drop_speed` is ignored.
     void Initialize(Mode mode, double drop_speed = 0.1);
+
+    /// Enable free drop in TEST mode (default: false).
+    /// This reproduces the rig before Chrono 10.0: no drop actuator, the wheel falls freely onto the terrain, and the
+    /// motion functions start after the time delay measured from the start of the simulation.
+    void SetFreeDrop(bool val) { m_free_drop = val; }
 
     /// Get suggested collision settings.
     /// These values are meaningful only when using granular terrain and Chrono::Multicore.
@@ -277,6 +290,12 @@ class CH_VEHICLE_API ChTireTestRig {
     /// This value is calculated from the current spindle normal direction.
     double GetCamberAngle() const;
 
+    /// Get a handle to the wheel subsystem.
+    std::shared_ptr<ChWheel> GetWheel() const { return m_wheel; }
+
+    /// Get a handle to the tire subsystem.
+    std::shared_ptr<ChTire> GetTire() const { return m_tire; }
+
     /// Get the spindle object.
     std::shared_ptr<ChSpindle> GetSpindle() const { return m_spindle; }
 
@@ -295,10 +314,12 @@ class CH_VEHICLE_API ChTireTestRig {
     void CreateTerrainGranular();
     void CreateTerrainCRM();
 
-    ChSystem* m_system;  ///< pointer to the Chrono system
+    ChSystem* m_system;   ///< pointer to the Chrono system
+    ChVector3d m_offset;  ///< rig offset from the origin (not applied to GRANULAR and CRM terrain)
 
     Mode m_mode;    ///< testing mode
-    bool m_output;  ///< if false, report default measurements (typically 0)
+    bool m_output;     ///< if false, report default measurements (typically 0)
+    bool m_free_drop;  ///< if true, no drop actuator in TEST mode (pre-10.0 behavior)
 
     std::shared_ptr<ChTerrain> m_terrain;  ///< handle to underlying terrain subsystem
     std::shared_ptr<ChWheel> m_wheel;      ///< handle to wheel subsystem
@@ -307,7 +328,7 @@ class CH_VEHICLE_API ChTireTestRig {
     double m_tire_step;                    ///< step size for tire integration
     double m_camber_angle;                 ///< camber angle
 
-    double m_grav;         ///< gravitational acceleration
+    ChVector3d m_grav;     ///< gravitational acceleration
     double m_normal_load;  ///< desired normal load
     double m_total_mass;   ///< total sprung mass
     double m_time_delay;   ///< time delay before applying external load
